@@ -1,7 +1,7 @@
 import argparse
 import cv2
 import json
-from detect_models import YoloModel, VppModel, draw_detect
+from detect_models import YoloModel, VppModel
 
 
 def video(video_path):
@@ -16,6 +16,16 @@ def video(video_path):
 
     cap.release()
     return frames
+
+def draw_detect(img, detect, color):
+    img = img.copy()
+
+    for class_id, box in detect:
+        x, y, w, h = box
+        cv2.rectangle(img, (x, y), (x + w, y + h), color, 2)
+        cv2.putText(img, str(class_id), (x, max(20, y - 5)), cv2.FONT_HERSHEY_SIMPLEX, 0.7, color, 2)
+
+    return img
 
 
 def parse_args(config):
