@@ -1,0 +1,24 @@
+{
+    "v++": "onnx_compare/video_model.onnx",
+    "x": "onnx_compare/model_single.onnx",
+    "img_size_v++": [
+        576,
+        576
+    ],
+    "img_size_x": [
+        640,
+        640
+    ],
+    
+    "conf_threshold_v++": 0.25,
+    "nms_threshold_v++": 0.6,
+
+    "conf_threshold_x": 0.25,
+    "nms_threshold_x": 0.6,
+  
+    "model_class": {
+        "1": "bird",
+        "y": "drone"
+    }
+
+}
