@@ -38,7 +38,7 @@ def parse_args(config):
 def main():
     
 
-    with open('onnx_compare/model_set.json', 'r', encoding='utf8') as f:
+    with open('model_set.json', 'r', encoding='utf8') as f:
         config = json.load(f)
 
     args = parse_args(config)
