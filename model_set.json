@@ -1,6 +1,6 @@
 {
-    "v++": "onnx_compare/video_model.onnx",
-    "x": "onnx_compare/model_single.onnx",
+    "v++": "models/video_model.onnx",
+    "x": "models/model_single.onnx",
     "img_size_v++": [
         576,
         576
