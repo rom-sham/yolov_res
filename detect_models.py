@@ -95,8 +95,7 @@ class VppModel(DetectModel):
         self.input_name = self.session.get_inputs()[0].name
         shape = self.session.get_inputs()[0].shape
         self.window = shape[0]
-        self.input_h = shape[2]
-        self.input_w = shape[3]
+
         self.frames = []
 
     def prepr(self, img):
@@ -105,7 +104,7 @@ class VppModel(DetectModel):
 
         self.orig_h, self.orig_w = img.shape[:2]
 
-        img = cv2.resize(img, (self.input_w, self.input_h))
+        img = cv2.resize(img, self.config['img_size_v++'])
         img = img.astype(np.float32)
         img = np.transpose(img, (2, 0, 1))
 
@@ -136,10 +135,10 @@ class VppModel(DetectModel):
             if x < conf_threshold:
                 continue
 
-            x1 *= self.orig_w / self.input_w
-            x2 *= self.orig_w / self.input_w
-            y1 *= self.orig_h / self.input_h
-            y2 *= self.orig_h / self.input_h
+            x1 *= self.orig_w / self.config['img_size_v++'][0]
+            x2 *= self.orig_w / self.config['img_size_v++'][0]
+            y1 *= self.orig_h / self.config['img_size_v++'][1]
+            y2 *= self.orig_h / self.config['img_size_v++'][1]
 
             x1 = max(0, int(x1))
             y1 = max(0, int(y1))
