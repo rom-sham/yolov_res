@@ -26,6 +26,10 @@ Models: https://drive.google.com/drive/folders/1NfdyZ3FovnVZJ8imvjZXXWh79h5aseDU
 
 Після цього модель показала значно кращі результати, однак все ще слабкі: MaP: 0.2488 (24.88%) i Recall: 0.348
 
-![Опис 1](images/v/v.png)  ![Опис 2](images/v/v.png) 
+<p align="center">
+  <img src="images/v/v.png" width="45%" alt="YOLOV++">
+  <img src="images/x/x.png" width="45%" alt="YOLOX">
+</p>
+
 
  На цьому етапі почала відбуватись хоч якась детекція і можна було починати робити хоч якісь висновки і будувати плани на покращення.
