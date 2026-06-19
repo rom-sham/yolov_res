@@ -4,7 +4,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 from rel.kal import Kalman
-from detect_models import YoloModel
+from detect_models import VppModel
 
 
 
@@ -18,11 +18,8 @@ class Run:
 
         self.base_dir = Path(__file__).resolve().parent
 
-
-
-
-        self.detect = YoloModel('detect_model.onnx', self.config["img_size"], self.config["normal"], self.config["conf_threshold"], self.config["nms_threshold"], self.config["model_out"], self.config["model_class"])
-        self.kalman = Kalman(self.config["history_size"], self.config["process_noise"], self.config["measurement_noise"])
+        self.detect = VppModel(self.config)
+        self.kalman = Kalman(self.config)
         
         self.video_path = video_path
 
@@ -36,18 +33,6 @@ class Run:
     def distance(self, p_a, p_b):
         return float(np.linalg.norm(np.array(p_a) - np.array(p_b)))
 
-    def smooth_point(self, previous, current, alpha):
-        if current is None:
-            return previous
-        if previous is None:
-            return current
-
-        px, py = previous
-        cx, cy = current
-        return [
-            int(round(px * (1.0 - alpha) + cx * alpha)),
-            int(round(py * (1.0 - alpha) + cy * alpha)),
-        ]
 
 
 
@@ -82,10 +67,10 @@ class Run:
         frame_index = 0
 
         interval = self.config['detect_interval']
-        center_smoothing = self.config["center_smoothing"]
+        
         last_box = None
         last_class = None
-        stable_center = None
+        
 
 
         while True:
@@ -119,7 +104,19 @@ class Run:
                     track = {"id": t_id, "class": class1, "box": box, "center": new_center}
                 else:
                     new_center = self.kalman.update([])
-                    track = None
+                    print("Kalman prediction:", new_center)
+                    old_center = new_center
+                    if new_center is not None and last_box is not None:
+                        old_box_center = self.box_center(last_box)
+                        dx = new_center[0] - old_box_center[0]
+                        dy = new_center[1] - old_box_center[1]
+
+                        x, y, w, h = last_box
+                        pred_box = [x + dx, y + dy, w, h]
+                        #stable_center = self.smooth_point(stable_center, new_center, center_smoothing)
+                        track = {"id": t_id, "class": last_class, "box": pred_box, "center": new_center}
+                    else:
+                        track = None
 
 
             else:
@@ -138,18 +135,15 @@ class Run:
                 else:
                     track = None
 
-            stable_center = self.smooth_point(stable_center, new_center, center_smoothing)
+            #stable_center = self.smooth_point(stable_center, new_center, center_smoothing)
 
-            if stable_center is not None:
-                norm_frame, h_matrix = self.stab.stabilize(frame, stable_center)
-            else:
-                norm_frame = frame
-                h_matrix = np.eye(3, dtype=np.float32)
 
             prewiew = self.draw(norm_frame.copy(), track, stable_center, h_matrix)
             writing.write(prewiew)
 
 
+            cv2.namedWindow('tracking', cv2.INDOW_NORMAL)
+            cv2.resizeWindow('tracking', 800, 600)
             cv2.imshow("tracking", prewiew)
 
             if cv2.waitKey(1) & 0xFF == ord("q"):
@@ -164,22 +158,17 @@ class Run:
         
         #cv2.destroyAllWindows()
 
-    def draw(self, frame, track, new_center, h_matrix):
-        if track is not None:
-            x, y, w, h = self.transform_box(track["box"], h_matrix)
-            cv2.rectangle(frame, (x, y), (x + w, y + h), (60, 220, 60), 2)
-            cv2.putText(frame, f"id {track['id']} cls {track['class']}", (x, max(0, y - 8)), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (60, 220, 60), 2, cv2.LINE_AA)
-
-        if new_center is not None:
-            cx, cy = self.transform_point(new_center, h_matrix)
-            cv2.circle(frame, (cx, cy), 4, (0, 0, 255), -1)
-
-        dx = int(round(h_matrix[0, 2]))
-        dy = int(round(h_matrix[1, 2]))
-
-        self.draw_shift_indicator(frame, dx, dy)
-
-        return frame
+def draw_detect(img, detect, color):
+    img = img.copy()
+    print(detect)
+    if detect is not None:
+        x, y, w, h = detect['box']
+        cx, cy = detect['center']
+        cv2.rectangle(img, (x, y), (x + w, y + h), color, 2)
+        cv2.putText(img, str(detect['class']), (x, max(20, y - 5)), cv2.FONT_HERSHEY_SIMPLEX, 0.7, color, 2)
+        cv2.putText(img, str(detect['id']), (x, max(0, y - 8)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 2)
+        cv2.circle(img, (cx, cy), 4, (0, 0, 255), -1)
+    return img
 
 def start():
     return input("Шлях до відео:")
