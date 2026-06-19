@@ -19,6 +19,17 @@
     "model_class": {
         "1": "bird",
         "y": "drone"
-    }
+    },
+    "history_size": 20,
+    "process_noise": 0.1,
+    "measurement_noise": 3,
+    "roi_size": 64,
+    "input_size": 64,
+    "homography_smoothing": 0.2,
+    "border_crop_pixels": 20,
+    "center_object": true,
+    "output_path": "out.mp4",
+    "detect_interval": 3,
+    "center_smoothing": 0.4
 
 }
