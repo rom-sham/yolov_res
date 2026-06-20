@@ -65,8 +65,14 @@ def main():
         cv2.putText(v_frame, f"V++ frame {index + 1}/{len(frames)}", (20, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 255), 2)
         cv2.putText(x_frame, f"YOLOX frame {index + 1}/{len(frames)}", (20, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0), 2)
 
+        cv2.namedWindow('V++', cv2.WINDOW_NORMAL)
+        cv2.namedWindow('YOLOX', cv2.WINDOW_NORMAL)
+        cv2.resizeWindow('V++', 800, 600)
+        cv2.resizeWindow('YOLOX', 800, 600)
+
         cv2.imshow("V++", v_frame)
         cv2.imshow("YOLOX", x_frame)
+        
 
         key = cv2.waitKey(0)
 
