@@ -1,5 +1,5 @@
 # yolov-droch
-Models: https://drive.google.com/drive/folders/1NfdyZ3FovnVZJ8imvjZXXWh79h5aseDU?usp=sharing
+Models: https://drive.google.com/drive/folders/1dYDFkB1KETCuVcqAJcB0OGlbrn98xqQS?usp=sharing
 ## Крок1
 ### YoloX
 Я натренував модель yolox з наступною кількістю шпрів і нейронів elf.depth = 0.33 self.width = 0.50
