@@ -3,9 +3,9 @@ import json
 from pathlib import Path
 import cv2
 import numpy as np
-from rel.kal import Kalman
+from kal import Kalman
 from detect_models import VppModel
-
+import argparse
 
 
 
@@ -18,9 +18,12 @@ class Run:
 
         self.base_dir = Path(__file__).resolve().parent
 
+
+
+
         self.detect = VppModel(self.config)
         self.kalman = Kalman(self.config)
-        
+        #["history_size"], self.config["process_noise"], self.config["measurement_noise"]
         self.video_path = video_path
 
 
@@ -32,6 +35,7 @@ class Run:
 
     def distance(self, p_a, p_b):
         return float(np.linalg.norm(np.array(p_a) - np.array(p_b)))
+
 
 
 
@@ -48,7 +52,7 @@ class Run:
     def write(self, fps, frame_size):
         #self.base_dir.parent.mkdir(parents=True, exist_ok=True)
         format = cv2.VideoWriter_fourcc(*"mp4v")
-        return cv2.VideoWriter(str(self.config['output_path']), format, fps, frame_size)
+        return cv2.VideoWriter(str(self.config['outpath']), format, fps, frame_size)
 
     def video(self):
         cap = cv2.VideoCapture(str(self.video_path))
@@ -67,10 +71,10 @@ class Run:
         frame_index = 0
 
         interval = self.config['detect_interval']
-        
+        center_smoothing = self.config["center_smoothing"]
         last_box = None
         last_class = None
-        
+        stable_center = None
 
 
         while True:
@@ -119,8 +123,10 @@ class Run:
                         track = None
 
 
+
             else:
                 new_center = self.kalman.update([])
+                print("Kalman prediction:", new_center)
                 old_center = new_center
                 if new_center is not None and last_box is not None:
                     old_box_center = self.box_center(last_box)
@@ -129,7 +135,7 @@ class Run:
 
                     x, y, w, h = last_box
                     pred_box = [x + dx, y + dy, w, h]
-
+                    #stable_center = self.smooth_point(stable_center, new_center, center_smoothing)
                     track = {"id": t_id, "class": last_class, "box": pred_box, "center": new_center}
 
                 else:
@@ -138,11 +144,12 @@ class Run:
             #stable_center = self.smooth_point(stable_center, new_center, center_smoothing)
 
 
-            prewiew = self.draw(norm_frame.copy(), track, stable_center, h_matrix)
+            print(detection)
+            print(track)
+            prewiew = draw_detect(frame, track, (0, 255, 255))
             writing.write(prewiew)
 
-
-            cv2.namedWindow('tracking', cv2.INDOW_NORMAL)
+            cv2.namedWindow('tracking', cv2.WINDOW_NORMAL)
             cv2.resizeWindow('tracking', 800, 600)
             cv2.imshow("tracking", prewiew)
 
@@ -170,14 +177,24 @@ def draw_detect(img, detect, color):
         cv2.circle(img, (cx, cy), 4, (0, 0, 255), -1)
     return img
 
+
 def start():
     return input("Шлях до відео:")
 
+def parse_args():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--video", required=True)
+
+    return parser.parse_args()
 
 def main():
-    video_path = start()
-    runner = Run(video_path=video_path)
-    runner.video()
+    args = parse_args()
+    runner = Run(video_path=args.video)
+    frames = runner.video()
+    if len(frames) == 0:
+        print("no frames")
+        return
+
 
 
 if __name__ == "__main__":
