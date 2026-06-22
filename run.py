@@ -1,4 +1,5 @@
 
+
 import json
 from pathlib import Path
 import cv2
@@ -22,9 +23,9 @@ class Run:
 
 
         self.detect = VppModel(self.config)
-        self.kalman = Kalman(self.config)
-        #["history_size"], self.config["process_noise"], self.config["measurement_noise"]
         self.video_path = video_path
+        self.tracks = []
+        self.next_track_id = 0
 
 
 
@@ -40,14 +41,108 @@ class Run:
 
 
 
-    def detect_choice(self, detect, predict=None):
-        if not detect:
-            return None
+    def new_kalman(self):
+        return Kalman(
+            self.config["history_size"],
+            self.config["process_noise"],
+            self.config["measurement_noise"],
+        )
 
-        if predict is None:
-            return detect[0]
+    def match_tracks(self, detections):
+        max_distance = self.config.get("track_match_distance", 80)
+        matches = []
+        used_tracks = set()
+        used_detections = set()
 
-        return min(detect, key=lambda x: self.distance(self.box_center(x[1]), predict))
+        candidates = []
+        for track_index, track in enumerate(self.tracks):
+            track_center = track.get("center")
+            if track_center is None:
+                continue
+            for detection_index, detection in enumerate(detections):
+                class_id, box = detection
+                if class_id != track["class"]:
+                    continue
+                dist = self.distance(track_center, self.box_center(box))
+                candidates.append((dist, track_index, detection_index))
+
+        for dist, track_index, detection_index in sorted(candidates, key=lambda item: item[0]):
+            if dist > max_distance:
+                continue
+            if track_index in used_tracks or detection_index in used_detections:
+                continue
+            matches.append((track_index, detection_index))
+            used_tracks.add(track_index)
+            used_detections.add(detection_index)
+
+        unmatched_tracks = [
+            index for index in range(len(self.tracks)) if index not in used_tracks
+        ]
+        unmatched_detections = [
+            index for index in range(len(detections)) if index not in used_detections
+        ]
+        return matches, unmatched_tracks, unmatched_detections
+
+    def update_track(self, track, class_id, box):
+        center = self.box_center(box)
+        track["points"].append(center)
+        track["points"] = track["points"][-self.config["history_size"]:]
+        new_center = track["kalman"].update(track["points"])
+        track["class"] = class_id
+        track["box"] = box
+        track["center"] = new_center
+        track["missed"] = 0
+        track["if_track"] = True
+
+    def create_track(self, class_id, box):
+        kalman = self.new_kalman()
+        center = self.box_center(box)
+        track = {
+            "id": self.next_track_id,
+            "class": class_id,
+            "box": box,
+            "center": kalman.update([center]),
+            "points": [center],
+            "kalman": kalman,
+            "missed": 0,
+            "if_track": True,
+        }
+        self.next_track_id += 1
+        self.tracks.append(track)
+
+    def predict_track(self, track):
+        new_center = track["kalman"].update([])
+        if new_center is None or track.get("box") is None or track.get("center") is None:
+            track["center"] = new_center
+            return
+
+        old_center = self.box_center(track["box"])
+        dx = new_center[0] - old_center[0]
+        dy = new_center[1] - old_center[1]
+        x, y, w, h = track["box"]
+        track["box"] = [int(x + dx), int(y + dy), int(w), int(h)]
+        track["center"] = new_center
+        track["missed"] += 1
+        track["if_track"] = track.get("if_track", False)
+
+    def visible_tracks(self):
+        max_missed = self.config.get("max_missed", self.config["history_size"])
+        self.tracks = [
+            track
+            for track in self.tracks
+            if track.get("center") is not None and track.get("missed", 0) <= max_missed
+        ]
+        return [
+            {
+                "id": track["id"],
+                "class": track["class"],
+                "box": track["box"],
+                "center": track["center"],
+                "if_track": track.get("if_track", False),
+                "missed": track.get("missed", 0),
+            }
+            for track in self.tracks
+        ]
 
     def write(self, fps, frame_size):
         #self.base_dir.parent.mkdir(parents=True, exist_ok=True)
@@ -65,16 +160,9 @@ class Run:
 
         writing = self.write(fps, (width, height))
 
-        t_id = None
-        points = []
-        old_center = None
         frame_index = 0
 
         interval = self.config['detect_interval']
-        center_smoothing = self.config["center_smoothing"]
-        last_box = None
-        last_class = None
-        stable_center = None
 
 
         while True:
@@ -87,66 +175,26 @@ class Run:
             real_pred = frame_index % interval == 0
 
             if real_pred:
-                pred = self.detect.predict(frame)
-                detection = self.detect_choice(pred, old_center)
+                detections = self.detect.predict(frame)
+                matches, unmatched_tracks, unmatched_detections = self.match_tracks(detections)
 
+                for track_index, detection_index in matches:
+                    class_id, box = detections[detection_index]
+                    self.update_track(self.tracks[track_index], class_id, box)
 
+                for track_index in unmatched_tracks:
+                    self.predict_track(self.tracks[track_index])
 
-                if detection is not None:
-                    class1, box = detection
-                    center = self.box_center(box)
-                    points.append(center)
-                    points = points[-self.config["history_size"]:]
-                    new_center = self.kalman.update(points)
-                    old_center = new_center
-                    last_box = box
-                    last_class = class1
-
-                    if t_id is None:
-                        t_id = 0
-
-                    track = {"id": t_id, "class": class1, "box": box, "center": new_center}
-                else:
-                    new_center = self.kalman.update([])
-                    print("Kalman prediction:", new_center)
-                    old_center = new_center
-                    if new_center is not None and last_box is not None:
-                        old_box_center = self.box_center(last_box)
-                        dx = new_center[0] - old_box_center[0]
-                        dy = new_center[1] - old_box_center[1]
-
-                        x, y, w, h = last_box
-                        pred_box = [x + dx, y + dy, w, h]
-                        #stable_center = self.smooth_point(stable_center, new_center, center_smoothing)
-                        track = {"id": t_id, "class": last_class, "box": pred_box, "center": new_center}
-                    else:
-                        track = None
-
-
+                for detection_index in unmatched_detections:
+                    class_id, box = detections[detection_index]
+                    self.create_track(class_id, box)
 
             else:
-                new_center = self.kalman.update([])
-                print("Kalman prediction:", new_center)
-                old_center = new_center
-                if new_center is not None and last_box is not None:
-                    old_box_center = self.box_center(last_box)
-                    dx = new_center[0] - old_box_center[0]
-                    dy = new_center[1] - old_box_center[1]
+                for track in self.tracks:
+                    self.predict_track(track)
 
-                    x, y, w, h = last_box
-                    pred_box = [x + dx, y + dy, w, h]
-                    #stable_center = self.smooth_point(stable_center, new_center, center_smoothing)
-                    track = {"id": t_id, "class": last_class, "box": pred_box, "center": new_center}
-
-                else:
-                    track = None
-
-            #stable_center = self.smooth_point(stable_center, new_center, center_smoothing)
-
-
-            print(detection)
-            print(track)
-            prewiew = draw_detect(frame, track, (0, 255, 255))
+            tracks = self.visible_tracks()
+            prewiew = draw_detect(frame, tracks, (0, 255, 255))
             writing.write(prewiew)
 
             cv2.namedWindow('tracking', cv2.WINDOW_NORMAL)
@@ -165,15 +213,21 @@ class Run:
         
         #cv2.destroyAllWindows()
 
-def draw_detect(img, detect, color):
+def draw_detect(img, detects, color):
     img = img.copy()
-    print(detect)
-    if detect is not None:
+    if detects is None:
+        return img
+
+    for detect in detects:
         x, y, w, h = detect['box']
         cx, cy = detect['center']
-        cv2.rectangle(img, (x, y), (x + w, y + h), color, 2)
-        cv2.putText(img, str(detect['class']), (x, max(20, y - 5)), cv2.FONT_HERSHEY_SIMPLEX, 0.7, color, 2)
-        cv2.putText(img, str(detect['id']), (x, max(0, y - 8)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 2)
+        thickness = 2 if detect.get("if_track") else 1
+        label = f"id:{detect['id']}|ckass:{detect['class']}"
+        #if detect.get("missed", 0) > 0:
+         #   label += f" p{detect['missed']}"
+
+        cv2.rectangle(img, (x, y), (x + w, y + h), color, thickness)
+        cv2.putText(img, label, (x, max(20, y - 5)), cv2.FONT_HERSHEY_SIMPLEX, 0.7, color, 2)
         cv2.circle(img, (cx, cy), 4, (0, 0, 255), -1)
     return img
 
@@ -190,10 +244,7 @@ def parse_args():
 def main():
     args = parse_args()
     runner = Run(video_path=args.video)
-    frames = runner.video()
-    if len(frames) == 0:
-        print("no frames")
-        return
+    runner.video()
 
 
 
