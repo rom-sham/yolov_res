@@ -1,16 +1,16 @@
 {
-    "v++": "models/video_model.onnx",
-    "x": "models/model_single.onnx",
+    "v++": "models/video_model1.onnx",
+    "x": "models/new_yolox.onnx",
     "img_size_v++": [
-        576,
-        576
+        640,
+        640
     ],
     "img_size_x": [
         640,
         640
     ],
     
-    "conf_threshold_v++": 0.25,
+    "conf_threshold_v++": 0.15,
     "nms_threshold_v++": 0.6,
 
     "conf_threshold_x": 0.25,
@@ -20,15 +20,15 @@
         "1": "bird",
         "y": "drone"
     },
-    "history_size": 20,
+    "history_size": 30,
     "process_noise": 0.1,
-    "measurement_noise": 3,
+    "measurement_noise": 2,
     "roi_size": 64,
     "input_size": 64,
     "homography_smoothing": 0.2,
     "border_crop_pixels": 20,
     "center_object": true,
-    "output_path": "out.mp4",
+    "outpath": "out.mp4",
     "detect_interval": 3,
     "center_smoothing": 0.4
 
